@@ -1,0 +1,8 @@
+__pycache__/
+artifacts/
+build/
+.vs/
+*.log
+G27-report-*.txt
+installation-backup.json
+last-restored-backup.json

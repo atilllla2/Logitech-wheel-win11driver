@@ -1,0 +1,8 @@
+LIBRARY fexff
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
+    FexCreateSimulation
+    FexCreateSimulationForModel
+    FexGetSnapshot
+    FexGetDiagnostics

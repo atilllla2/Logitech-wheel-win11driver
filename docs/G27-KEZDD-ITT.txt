@@ -1,0 +1,100 @@
+LOGITECH G27 - 0.2.0 ALFA TESZTCSOMAG
+===================================
+
+Ez egy kiserleti, felhasznaloi modu DirectInput-illeszto Windows 11 x64-re.
+G27 hardver itt nem allt rendelkezesre: a fizikai mukodes NINCS igazolva.
+A forditas, a modell-ellenorzes es a szimulalt effektushivasok teszteltek.
+
+Python, Visual Studio es WDK nem kell a csomag hasznalatahoz.
+Az ismeros gepen nem kell kikapcsolni a Windows vedelmet a DLL kedveert.
+A regi kernel-driverek nelkuli/HVCI-s mukodest meg kulon tesztelni kell.
+
+1. ELOKESZITES
+   Csomagold ki a teljes ZIP-et egy sajat, irhato mappaba.
+   A fajlokat ne kozvetlenul a ZIP-bol inditsd.
+   Rogzitsd a G27-et; az aram ala helyezes sajat kalibralast indithat.
+   Csatlakoztasd a pedalokat, valtot, a sajat tapegyseget es az USB-t.
+   A gyari Logitech programot/drivert egyelore tartsd meg.
+
+2. ELSO JELENTES
+   Futtasd: 01-Tesztjelentes.cmd
+   Ez nem telepit semmit es nem indit erokifejtest.
+   A G27-report-....txt jelentest meg tudod nezni es tovabbkuldeni.
+   Nem tortenik automatikus feltoltes.
+
+3. TELEPITES - KIKAPCSOLT MOTORKIMENETTEL
+   Zarj be minden jatekot es minden kormanytesztelo alkalmazast.
+   Futtasd: 02-Telepites.cmd
+   A telepito mindket registrynezet erintett felhasznaloi beallitasait
+   elmenti az installation-backup.json fajlba, majd a G27-hez regisztralja
+   az uj x64 es x86 DLL-t. A motoros kimenet HardwareEnabled=0 marad.
+   A Formula Force EX beallitasait ez a telepito nem modositja.
+
+4. BEMENETEK
+   Futtasd: 03-Bemeneti-teszt.cmd
+   20 masodpercig forditsd el a kormanyt, nyomd le kulon a gazt, feket
+   es kuplungot, majd probald ki a valtot es a gombokat.
+   A program a valtozo tengelyertekeket es gombokat irja ki.
+   Ez nem indit force feedback effektust.
+   A Windows beepitett tesztje is hasznalhato: Win+R, joy.cpl, Enter.
+
+5. DIRECTINPUT API-TESZT
+   Futtasd: 04-Effektus-API-teszt.cmd
+   A jelentest elkesziti mind a 12 effektus x64 es x86 hivasprobaival.
+   Elvart: 12 PASS, downloads=12, starts=12, hardware_sessions=0.
+   A kormanynak ennel a probanal nem kell megmozdulnia.
+
+6. OPCIONALIS, KULON MOTORPROBA
+   Csak rogzitett, szabadon elfordulo kormannyal, bezart jatekok mellett:
+   06-Rovid-motorproba.cmd
+   Megerosites utan +4 protokollegyseget ker 0,2 masodpercre, majd stopot.
+   Ez nem mert nyomatekhatar. Nincs igazolt firmware-watchdog: folyamat-
+   vagy USB-hibanal az ero megmaradhat. A tapellatas legyen elerheto.
+   Ha a program hibaval ter vissza vagy az ero megmarad, szuntesd meg a
+   kormany tapellatasat, es kuldd vissza a jelentest.
+   A DLL folyamatos motoros kimenetet a csomag nem kapcsolja be.
+
+7. HA CSAK KOMPATIBILITASI MOD LATSZIK
+   Az 01-es jelentest nezd meg. Ha 'G27 (compatibility mode)' latszik,
+   a G27 a C29B nativ azonosito helyett C294/C298/C299 modban lehet.
+   A tool csak 0x1230..0x123F firmware-csaladnal enged modvaltast.
+   Halado, kezi parancs PowerShellben, a kicsomagolt mappaban:
+       .\x64\g27_tool.exe --native
+   Ez csak a tervezett csomagokat irja ki. A tenyleges modvaltas:
+       .\x64\g27_tool.exe --native --execute
+   Az USB-eszkoz ujrajelentkezik es a kormany megmozdulhat.
+   Utana vard meg az ujracsatlakozast es ismeteld az 01-es tesztet.
+   Nem tortenik automatikus modvaltas vagy automatikus indulas.
+
+8. ELSO 900 FOKOS PROBA
+   Nativ G27 modban a parancs eloszor csak megtekintheto:
+       .\x64\g27_tool.exe --range 900
+   A kulon kert vegrehajtas:
+       .\x64\g27_tool.exe --range 900 --execute
+   A fizikai tartomany es a kalibralas meg ellenorizendo.
+
+9. VISSZAALLITAS
+   Zarj be minden kormanyt hasznalo programot.
+   Futtasd: 05-Visszaallitas.cmd
+   Ez a korabbi felhasznaloi G27/COM/beallitasi registryfakat allitja
+   vissza. A regi gyari programot vagy kernel-drivert nem torli.
+   A telepitett mappat ne mozgasd vagy torold visszaallitas elott.
+   Az alfa alatt keszitett uj kalibracios beallitasok a teljes OEM-fa
+   visszaallitasakor felulirodhatnak.
+
+FORZA HORIZON 5
+   A G27 eleve szerepel a Forza tamogatott listajan es van sajat
+   C29B-profilja. Az EX-hez keszitett C294-profiljavitast NE telepitsd ra.
+   Valaszd a G27 profilt, es ellenorizd kulon a harom pedalt es a valtot.
+   Jatekbeli es fizikai FFB-mukodest ez a csomag meg nem igazol.
+
+MIT KULDJ VISSZA?
+   A G27-report-....txt fajlt, es roviden:
+   - mindharom pedal es a valto mukodik-e;
+   - a gyari Logitech driver telepitve van-e;
+   - volt-e motorproba, roviden mit ereztel;
+   - melyik jatekban mi mukodik vagy nem mukodik.
+
+Ez alfa szoftver; a kormanyhoz tartozo gyari program meg nem tekintheto
+biztosan kivalthatonak. Regi kernel-driver nelkuli es bekapcsolt
+memoriaintegritas melletti teszteredmeny meg nincs G27-rol.
