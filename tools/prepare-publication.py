@@ -27,19 +27,20 @@ def main():
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, destination)
         rows.append((relative, destination, False))
-    package = ROOT / 'artifacts' / 'LogitechG27-0.2.0-alpha.zip'
-    relative = 'downloads/LogitechG27-0.2.0-alpha.zip'
-    destination = STAGE / relative
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(package, destination)
-    rows.append((relative, destination, True))
+    for name in ('LogitechG27-0.2.0-alpha.zip', 'FormulaForceEX-0.2.6-alpha.zip'):
+        package = ROOT / 'artifacts' / name
+        relative = f'downloads/{name}'
+        destination = STAGE / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(package, destination)
+        rows.append((relative, destination, True))
     manifest = []
     for relative, local, binary in rows:
         data = local.read_bytes()
         manifest.append(dict(path=relative, local=str(local), binary=binary, size=len(data),
             sha256=hashlib.sha256(data).hexdigest(),
             git_sha=hashlib.sha1(b'blob ' + str(len(data)).encode('ascii') + b'\0' + data).hexdigest()))
-    result = dict(repository='atilllla2/logitech-legacy-wheel-driver', visibility='public',
+    result = dict(repository='atilllla2/Logitech-wheel-win11driver', visibility='public',
                   files=manifest, source_scan='passed', hardware_tested_g27=False)
     target = ROOT / 'artifacts' / 'publication-manifest.json'
     target.write_text(json.dumps(result, indent=2), encoding='utf-8')

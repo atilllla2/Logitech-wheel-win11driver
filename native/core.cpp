@@ -14,10 +14,20 @@ HRESULT parse_effect(DWORD kind, const DIEFFECT* e, Spec& out) noexcept {
     if (!e || (e->dwSize != sizeof(DIEFFECT) && e->dwSize != sizeof(DIEFFECT_DX5))) return E_INVALIDARG;
     if (kind < 1 || kind > 12) return DIERR_UNSUPPORTED;
     const bool condition = kind >= 8 && kind <= 11;
-    if (e->cAxes != 1 || !e->rgdwAxes || (!condition && (!e->rglDirection ||
-        (e->dwFlags & (DIEFF_CARTESIAN | DIEFF_POLAR | DIEFF_SPHERICAL)) != DIEFF_CARTESIAN)) ||
-        DIDFT_GETINSTANCE(e->rgdwAxes[0]) != 0 || !(e->rgdwAxes[0] & DIDFT_AXIS) ||
+    if (e->cAxes < 1 || e->cAxes > 2 || !e->rgdwAxes ||
         e->dwGain > 10000 || !e->lpvTypeSpecificParams) return E_INVALIDARG;
+    // The effect-driver callback receives object IDs, even when the game used offsets.
+    // Games may pair X with any other input axis (FH5 uses instance 2).
+    // Accept the vector, but apply only its X component to the steering motor.
+    DWORD steering = 2;
+    for (DWORD i = 0; i < e->cAxes; ++i) {
+        const auto axis = e->rgdwAxes[i];
+        const auto instance = DIDFT_GETINSTANCE(axis);
+        if (!(axis & DIDFT_AXIS)) return E_INVALIDARG;
+        if (i && instance == DIDFT_GETINSTANCE(e->rgdwAxes[0])) return E_INVALIDARG;
+        if (!instance) steering = i;
+    }
+    if (steering == 2) return DIERR_UNSUPPORTED;
     if (e->dwTriggerButton != DIEB_NOTRIGGER) return DIERR_UNSUPPORTED;
     Spec s{};
     s.kind = static_cast<Kind>(kind);
@@ -25,10 +35,30 @@ HRESULT parse_effect(DWORD kind, const DIEFFECT* e, Spec& out) noexcept {
     s.delay = e->dwSize == sizeof(DIEFFECT) ? e->dwStartDelay : 0;
     s.gain = e->dwGain;
     s.sample_period = e->dwSamplePeriod;
-    s.direction = condition ? 1 : (e->rglDirection[0] > 0) - (e->rglDirection[0] < 0);
+    const bool shared_condition = condition && e->cbTypeSpecificParams == sizeof(DICONDITION);
+    if (!condition || (shared_condition && e->cAxes == 2)) {
+        if (!e->rglDirection) return E_INVALIDARG;
+        const auto coordinates = e->dwFlags & (DIEFF_CARTESIAN | DIEFF_POLAR | DIEFF_SPHERICAL);
+        if (coordinates == DIEFF_CARTESIAN) {
+            double norm = 0;
+            for (DWORD i = 0; i < e->cAxes; ++i) {
+                const double component = e->rglDirection[i];
+                norm += component * component;
+            }
+            s.direction = norm ? e->rglDirection[steering] / std::sqrt(norm) : 0;
+        } else if (e->cAxes == 2 && (coordinates == DIEFF_POLAR || coordinates == DIEFF_SPHERICAL)) {
+            const LONG angle = e->rglDirection[0];
+            if (angle < 0 || angle >= 36000 || e->rglDirection[1] != 0) return E_INVALIDARG;
+            const double radians = angle * std::numbers::pi / 18000.0;
+            s.direction = coordinates == DIEFF_POLAR ?
+                (steering == 0 ? std::sin(radians) : -std::cos(radians)) :
+                (steering == 0 ? std::cos(radians) : std::sin(radians));
+            if (std::abs(s.direction) < 1e-12) s.direction = 0;
+        } else return E_INVALIDARG;
+    }
     if (condition) {
-        if (e->cbTypeSpecificParams != sizeof(DICONDITION) || e->lpEnvelope) return E_INVALIDARG;
-        s.condition = *static_cast<const DICONDITION*>(e->lpvTypeSpecificParams);
+        if ((!shared_condition && e->cbTypeSpecificParams != e->cAxes * sizeof(DICONDITION)) || e->lpEnvelope) return E_INVALIDARG;
+        s.condition = static_cast<const DICONDITION*>(e->lpvTypeSpecificParams)[shared_condition ? 0 : steering];
         const auto& p = s.condition;
         if (p.lOffset < -10000 || p.lOffset > 10000 || p.lDeadBand < 0 || p.lDeadBand > 10000 ||
             p.lPositiveCoefficient < -10000 || p.lPositiveCoefficient > 10000 ||
@@ -75,7 +105,9 @@ double value_at(const Spec& s, std::uint64_t t, const Kinematics& input) noexcep
         double signal = s.kind == Kind::Spring ? input.position :
             (s.kind == Kind::Inertia ? input.acceleration : input.velocity);
         const auto& c = s.condition;
-        signal -= c.lOffset;
+        // A shared condition acts along its direction, then projects back to X.
+        // Per-axis conditions retain direction=1 and select the steering entry.
+        signal = signal * s.direction - c.lOffset;
         if (std::abs(signal) <= c.lDeadBand) return 0;
         const bool positive = signal > 0;
         const double displacement = signal - (positive ? c.lDeadBand : -c.lDeadBand);
@@ -83,7 +115,7 @@ double value_at(const Spec& s, std::uint64_t t, const Kinematics& input) noexcep
         const double force = coefficient * (s.kind == Kind::Friction ? (positive ? 1.0 : -1.0) : displacement / 10000.0);
         // Saturation is selected by the side of the metric, not force polarity.
         const double saturation = positive ? c.dwPositiveSaturation : c.dwNegativeSaturation;
-        return std::clamp(force, -saturation, saturation) * s.gain / 10000.0;
+        return std::clamp(force, -saturation, saturation) * s.direction * s.gain / 10000.0;
     } else if (s.kind == Kind::Custom) {
         if (!s.custom || s.custom->empty() || !s.custom_period) return 0;
         amplitude = (*s.custom)[static_cast<std::size_t>((t / s.custom_period) % s.custom->size())];

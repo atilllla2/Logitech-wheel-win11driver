@@ -9,6 +9,12 @@ void check(bool value, int line) { if (!value) { std::fprintf(stderr,"Model test
 #define CHECK(x) check((x),__LINE__)
 }
 int main() {
+    CHECK(fex::checked_output_limit(127,true) == 127);
+    CHECK(fex::checked_output_limit(16,true) == 16);
+    CHECK(fex::checked_output_limit(0,true) == 0);
+    CHECK(fex::checked_output_limit(128,true) == 8);
+    CHECK(fex::checked_output_limit(0xffffffff,true) == 8);
+    CHECK(fex::checked_output_limit(127,false) == 8);
     using fex::Model;
     CHECK(fex::identify_model(0x046d,0xc294,0x2100) == Model::FormulaForceEX);
     CHECK(fex::identify_model(0x046d,0xc29b,0x1238) == Model::G27);

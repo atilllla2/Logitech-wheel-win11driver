@@ -23,6 +23,11 @@ int wmain(int argc, wchar_t** argv) {
     const auto create = symbol<fex::CreateSimulation>(dll, "FexCreateSimulation");
     const auto create_model = symbol<fex::CreateModelSimulation>(dll,"FexCreateSimulationForModel");
     const auto snapshot = symbol<fex::GetSnapshot>(dll, "FexGetSnapshot");
+    const auto diagnostics = symbol<fex::GetDiagnostics>(dll, "FexGetDiagnostics");
+    fex::Diagnostics legacy;
+    legacy.size = 4 * sizeof(DWORD); legacy.output_limit = 123;
+    CHECK(diagnostics(&legacy) == S_OK && legacy.output_limit == 123);
+    legacy.size = 8; CHECK(diagnostics(&legacy) == E_INVALIDARG);
     CHECK(unload() == S_OK);
     void* out = reinterpret_cast<void*>(1);
     CHECK(get_class(GUID_NULL, IID_IClassFactory, &out) == CLASS_E_CLASSNOTAVAILABLE && out == nullptr);
@@ -90,6 +95,45 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(driver->StopEffect(42,handle)==S_OK);
         CHECK(driver->DestroyEffect(42,handle)==S_OK);
     }
+    // FH5/WGI calls the effect driver directly with X plus non-actuated axis2.
+    // The public DirectInput CreateEffect API rejects that axis list before this callback.
+    DWORD forza_axes[]{0x01000002,0x00000202}; LONG spherical[]{18000,0};
+    DIPERIODIC initialization{0,0,0,50000};
+    e.dwDuration=INFINITE; e.dwGain=0; e.cAxes=2;
+    e.dwFlags=DIEFF_SPHERICAL; e.rgdwAxes=forza_axes; e.rglDirection=spherical;
+    e.lpvTypeSpecificParams=&initialization; e.cbTypeSpecificParams=sizeof(initialization);
+    handle=0;
+    CHECK(driver->DownloadEffect(42,4,&handle,&e,1023)==S_OK);
+    CHECK(driver->StartEffect(42,handle,0,1)==S_OK);
+    CHECK(snapshot(driver,&sample)==S_OK && !sample.hardware_enabled && sample.last_packet==fex::stop_packet);
+    CHECK(driver->StopEffect(42,handle)==S_OK);
+    CHECK(driver->DestroyEffect(42,handle)==S_OK);
+    std::printf("PASS: model %04lx accepts FH5 X+axis2 spherical initialization without hardware\n",product);
+    DICONDITION shared_condition{0,-1000,-1000,10000,10000,0};
+    spherical[0]=0; e.dwGain=10000;
+    e.lpvTypeSpecificParams=&shared_condition; e.cbTypeSpecificParams=sizeof(shared_condition);
+    for(DWORD kind : {8u,9u,10u,11u}) {
+        handle=0;
+        CHECK(driver->DownloadEffect(42,kind,&handle,&e,1023)==S_OK);
+        CHECK(driver->StartEffect(42,handle,0,1)==S_OK);
+        CHECK(snapshot(driver,&sample)==S_OK && !sample.hardware_enabled && sample.last_packet==fex::stop_packet);
+        CHECK(driver->StopEffect(42,handle)==S_OK);
+        CHECK(driver->DestroyEffect(42,handle)==S_OK);
+    }
+    std::printf("PASS: model %04lx accepts a shared condition across FH5 axes without hardware\n",product);
+    e.dwDuration=20000; e.dwGain=10000;
+    DWORD xy[]{DIDFT_ABSAXIS, DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(1)};
+    LONG polar[]{27000, 0};
+    e.cAxes=2; e.rgdwAxes=xy; e.rglDirection=polar;
+    e.dwFlags=DIEFF_POLAR | DIEFF_OBJECTIDS;
+    e.lpvTypeSpecificParams=&force; e.cbTypeSpecificParams=sizeof(force);
+    handle=0;
+    CHECK(driver->DownloadEffect(42,1,&handle,&e,0)==S_OK);
+    CHECK(driver->StartEffect(42,handle,0,INFINITE)==S_OK);
+    CHECK(snapshot(driver,&sample)==S_OK && !sample.hardware_enabled && sample.last_packet[3]==120);
+    CHECK(driver->StopEffect(42,handle)==S_OK);
+    CHECK(snapshot(driver,&sample)==S_OK && sample.last_packet==fex::stop_packet);
+    CHECK(driver->DestroyEffect(42,handle)==S_OK);
     CHECK(snapshot(driver,&sample)==S_OK && !sample.hardware_enabled);
     std::printf("PASS: model %04lx simulated all 12 effect download/start/stop/destroy callbacks without hardware\n",product);
     CHECK(driver->DeviceID(0x800, 42, 0, 0, nullptr) == S_OK);

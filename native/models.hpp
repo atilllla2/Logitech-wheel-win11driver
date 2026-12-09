@@ -3,6 +3,9 @@
 
 namespace fex {
 enum class Model { Unknown, FormulaForceEX, G27, G27Compatibility };
+constexpr int checked_output_limit(DWORD value, bool valid) noexcept {
+    return valid && value <= 127 ? static_cast<int>(value) : 8;
+}
 inline constexpr CLSID formula_clsid{0x9e657332,0x7310,0x44c7,{0xb2,0xa7,0xb0,0xe8,0x26,0xfc,0xe2,0x94}};
 inline constexpr CLSID g27_clsid{0x9e657332,0x7310,0x44c7,{0xb2,0xa7,0xb0,0xe8,0x26,0xfc,0xc2,0x9b}};
 Model identify_model(USHORT vendor, USHORT product, USHORT revision) noexcept;

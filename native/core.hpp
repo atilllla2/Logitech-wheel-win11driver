@@ -18,7 +18,7 @@ struct Spec {
     Kind kind = Kind::Constant;
     DWORD duration = 0, delay = 0, gain = 10000, period = 0, phase = 0, sample_period = 0;
     LONG magnitude = 0, offset = 0, end = 0;
-    int direction = 1;
+    double direction = 1;
     bool envelope = false;
     DIENVELOPE shape{};
     DICONDITION condition{};

@@ -18,6 +18,7 @@ using GetSnapshot = HRESULT (WINAPI*)(IDirectInputEffectDriver*, Snapshot*);
 struct Diagnostics {
     DWORD size = sizeof(Diagnostics);
     DWORD downloads = 0, starts = 0, hardware_sessions = 0;
+    DWORD output_limit = 8;
 };
 using GetDiagnostics = HRESULT (WINAPI*)(Diagnostics*);
 }

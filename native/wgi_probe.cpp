@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <thread>
 #include <chrono>
-#include "models.hpp"
+#include "api.hpp"
 
 int main() {
     try {
@@ -25,6 +25,22 @@ int main() {
             std::wprintf(L"WGI: %ls VID=%04x PID=%04x axes=%d buttons=%d switches=%d motors=%u RacingWheel=%ls\n",
                 raw.DisplayName().c_str(), raw.HardwareVendorId(), raw.HardwareProductId(),
                 raw.AxisCount(), raw.ButtonCount(), raw.SwitchCount(), motors.Size(), wheel ? L"yes" : L"no");
+            for (unsigned index = 0; index < motors.Size(); ++index) {
+                try {
+                    const auto motor = motors.GetAt(index);
+                    std::printf("Motor %u: axes=%u enabled=%s paused=%s master_gain=%.4f\n", index,
+                        static_cast<unsigned>(motor.SupportedAxes()), motor.IsEnabled() ? "yes" : "no",
+                        motor.AreEffectsPaused() ? "yes" : "no", motor.MasterGain());
+                } catch (const winrt::hresult_error& error) {
+                    std::printf("Motor %u property read failed: 0x%08lx\n", index, static_cast<unsigned long>(error.code().value));
+                }
+            }
+            const auto module = GetModuleHandleW(L"fexff.dll");
+            const auto query = module ? reinterpret_cast<fex::GetDiagnostics>(GetProcAddress(module,"FexGetDiagnostics")) : nullptr;
+            fex::Diagnostics diagnostics;
+            if (query && SUCCEEDED(query(&diagnostics)))
+                std::printf("WGI client loaded our DLL: downloads=%lu starts=%lu hardware_sessions=%lu output_limit=%lu\n",
+                    diagnostics.downloads, diagnostics.starts, diagnostics.hardware_sessions, diagnostics.output_limit);
             if (raw.AxisCount() > 32 || raw.ButtonCount() > 128 || raw.SwitchCount() > 16) return 2;
             bool buttons[128]{};
             winrt::Windows::Gaming::Input::GameControllerSwitchPosition switches[16]{};

@@ -13,7 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
-from fex_driver.force import weak_pulse, stop_constant
+from fex_driver.force import weak_pulse, stop_constant, disable_autocenter, shake_packet
 from fex_driver.input import validate_profile
 from hid_probe import Hid, Overlapped, bind
 
@@ -70,6 +70,23 @@ class Output:
         self.hid.close(self.handle)
 
 
+class ControlOutput(Output):
+    """Explicit diagnostic SET_REPORT path; never an automatic fallback."""
+
+    def __init__(self, hid, path):
+        super().__init__(hid, path)
+        self.set_output = bind(C.WinDLL('hid', use_last_error=True),
+                               'HidD_SetOutputReport',
+                               [W.HANDLE, C.c_void_p, W.ULONG], C.c_ubyte)
+
+    def send(self, report):
+        if len(report) != 8 or report[0] != 0:
+            raise ValueError('Unexpected output report format')
+        buffer = C.create_string_buffer(report, len(report))
+        if not self.set_output(self.handle, buffer, len(report)):
+            raise C.WinError(C.get_last_error())
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -78,12 +95,32 @@ def main():
                       help='Send three stop reports only; no force is started')
     parser.add_argument('--level', type=int, default=4)
     parser.add_argument('--duration', type=float, default=0.2)
+    parser.add_argument('--shake', action='store_true',
+                        help='Explicit sine test: max amplitude 16 by default, max duration 5 seconds')
+    parser.add_argument('--frequency', type=int, choices=(20, 30), default=30)
+    parser.add_argument('--full-force', action='store_true',
+                        help='Explicit bench-only opt-in for amplitudes up to 127; does not change the DLL limit')
+    parser.add_argument('--extended', action='store_true',
+                        help='Explicit bench test: permit up to 16 units and 0.4 seconds')
+    parser.add_argument('--transport', choices=('write', 'control'), default='write',
+                        help='Explicit diagnostic transport; default WriteFile')
     args = parser.parse_args()
+    if args.full_force and not args.shake:
+        parser.error('Full-force opt-in is supported only by the explicit shake test')
+    if args.shake and (args.transport_check or args.transport != 'write'):
+        parser.error('Shake requires the WriteFile transport and cannot be a stop-only check')
     try:
-        packets = (stop_constant(),) * 3 if args.transport_check else weak_pulse(args.level, args.duration)
+        if args.shake:
+            shake_packet(args.level, 0, args.duration, frequency=args.frequency,
+                         full_force=args.full_force)  # Validate before opening hardware.
+            packets = (stop_constant(), disable_autocenter(), stop_constant())
+        else:
+            packets = (stop_constant(),) * 3 if args.transport_check else weak_pulse(args.level, args.duration, extended=args.extended)
     except ValueError as error:
         parser.error(str(error))
     print('Packets:', ' / '.join(packet.hex(' ') for packet in packets), flush=True)
+    if args.shake:
+        print(f'Sine plan: {args.frequency} Hz, +/-{args.level} protocol units, {args.duration:.3f}s', flush=True)
     if not (args.execute or args.transport_check):
         print('DRY RUN: no device opened and no commands sent.')
         return 0
@@ -99,7 +136,8 @@ def main():
     if len(outputs) != 1 or any(outputs[0].get(k) != v for k, v in
         dict(report_id=0, usage_page=1, usage_min=3, usage_max=3, bit_size=8, report_count=7).items()):
         raise RuntimeError('Unexpected output descriptor')
-    output = Output(hid, device['path'])
+    print(f'Transport: {args.transport}', flush=True)
+    output = (ControlOutput if args.transport == 'control' else Output)(hid, device['path'])
     try:
         if args.transport_check:
             for index, packet in enumerate(packets, 1):
@@ -111,8 +149,19 @@ def main():
             return 0
         for packet in packets[:-1]:
             output.send(packet)
-        print(f'Weak pulse active for {args.duration:.3f}s', flush=True)
-        time.sleep(args.duration)
+        if args.shake:
+            started = time.monotonic()
+            while True:
+                elapsed = time.monotonic() - started
+                if elapsed >= args.duration:
+                    break
+                output.send(shake_packet(args.level, elapsed, args.duration,
+                                         frequency=args.frequency, full_force=args.full_force))
+                time.sleep(min(0.002, max(0, args.duration - (time.monotonic() - started))))
+            print(f'{args.frequency} Hz sine output completed after {time.monotonic()-started:.3f}s', flush=True)
+        else:
+            print(f'Weak pulse active for {args.duration:.3f}s', flush=True)
+            time.sleep(args.duration)
     finally:
         try:
             if not args.transport_check:

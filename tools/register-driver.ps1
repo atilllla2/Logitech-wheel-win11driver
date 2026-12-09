@@ -71,6 +71,10 @@ function Restore-Backup($Backup) {
     }
 }
 function Set-Value($Base,[string]$Path,[string]$Name,$Value,[Microsoft.Win32.RegistryValueKind]$Kind) {
+    # PowerShell can enumerate byte arrays returned by conditional expressions.
+    if($Kind -eq [Microsoft.Win32.RegistryValueKind]::Binary) { $Value = [byte[]]$Value }
+    elseif($Kind -eq [Microsoft.Win32.RegistryValueKind]::DWord) { $Value = [int]$Value }
+    elseif($Kind -eq [Microsoft.Win32.RegistryValueKind]::String) { $Value = [string]$Value }
     $key = $Base.CreateSubKey($Path, $true)
     try { $key.SetValue($Name,$Value,$Kind) } finally { $key.Dispose() }
 }
@@ -131,6 +135,8 @@ try {
             Set-Value $base "$com\InProcServer32" '' $dlls[[string]$view] String
             Set-Value $base "$com\InProcServer32" 'ThreadingModel' 'Both' String
             Set-Value $base $config 'HardwareEnabled' 0 DWord
+            Set-Value $base $config 'OutputLimit' 8 DWord
+            Set-Value $base $config 'TraceEnabled' 0 DWord
             $displayName = if($g27){'Logitech G27 Racing Wheel USB'}else{'Logitech Formula Force EX USB'}
             Set-Value $base $oem 'OEMName' $displayName String
             # G27 values verified against Logitech's wmjoyhid.inf SNW section (23 buttons).
@@ -164,7 +170,7 @@ try {
                 Set-Value $base $path '' $names[$i] String
                 $effectType = if($type -eq 4){0xd804}else{0x8600+$type}
                 $parameters = if($type -eq 4){0x327}else{0x3e7}
-                Set-Value $base $path 'Attributes' (Bytes @([uint32]($i+1),[uint32]$effectType,[uint32]$parameters,[uint32]$parameters,0x10)) Binary
+                Set-Value $base $path 'Attributes' (Bytes @([uint32]($i+1),[uint32]$effectType,[uint32]$parameters,[uint32]$parameters,0x70)) Binary
             }
         } finally { $base.Dispose() }
     }

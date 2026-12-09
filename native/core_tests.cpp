@@ -108,7 +108,7 @@ void parsing() {
     fex::Spec s;
     CHECK(fex::parse_effect(1, &e, s) == S_OK && s.magnitude == 1234);
     force.lMagnitude = 9000; CHECK(s.magnitude == 1234); // No borrowed parameter pointers.
-    e.cAxes = 2; CHECK(fex::parse_effect(1, &e, s) == E_INVALIDARG); e.cAxes = 1;
+    e.cAxes = 3; CHECK(fex::parse_effect(1, &e, s) == E_INVALIDARG); e.cAxes = 1;
     e.dwTriggerButton = 1; CHECK(fex::parse_effect(1, &e, s) == DIERR_UNSUPPORTED);
     e.dwTriggerButton = DIEB_NOTRIGGER; force.lMagnitude = 10001;
     CHECK(fex::parse_effect(1, &e, s) == E_INVALIDARG);
@@ -116,6 +116,63 @@ void parsing() {
     CHECK(fex::parse_effect(1, nullptr, s) == E_INVALIDARG);
     DIPERIODIC period{10000, 0, 0, 0}; e.lpvTypeSpecificParams = &period; e.cbTypeSpecificParams = sizeof(period);
     CHECK(fex::parse_effect(4, &e, s) == E_INVALIDARG);
+}
+void vector_projection() {
+    DWORD axes[]{DIDFT_ABSAXIS, DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(1)};
+    LONG directions[]{0, 0}; DICONSTANTFORCE force{10000};
+    DIEFFECT e{}; e.dwSize = sizeof(e); e.dwFlags = DIEFF_POLAR | DIEFF_OBJECTIDS;
+    e.dwDuration = 400000; e.dwGain = 10000; e.dwTriggerButton = DIEB_NOTRIGGER;
+    e.cAxes = 2; e.rgdwAxes = axes; e.rglDirection = directions;
+    e.cbTypeSpecificParams = sizeof(force); e.lpvTypeSpecificParams = &force;
+    fex::Spec s;
+    for (LONG angle : {0L, 9000L, 18000L, 27000L, 4500L}) {
+        directions[0] = angle;
+        CHECK(fex::parse_effect(1, &e, s) == S_OK);
+        const double expected = angle == 9000 ? 10000 : angle == 27000 ? -10000 :
+            angle == 4500 ? 10000 / std::sqrt(2.0) : 0;
+        expect_close(fex::value_at(s, 0), expected);
+    }
+    e.dwFlags = DIEFF_OBJECTIDS | DIEFF_CARTESIAN;
+    directions[0] = 3; directions[1] = 4;
+    CHECK(fex::parse_effect(1, &e, s) == S_OK); expect_close(fex::value_at(s, 0), 6000);
+    axes[0] = DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(1); axes[1] = DIDFT_ABSAXIS;
+    CHECK(fex::parse_effect(1, &e, s) == S_OK); expect_close(fex::value_at(s, 0), 8000);
+    e.dwFlags = DIEFF_OBJECTIDS | DIEFF_SPHERICAL; directions[0] = 9000; directions[1] = 0;
+    CHECK(fex::parse_effect(1, &e, s) == S_OK); expect_close(fex::value_at(s, 0), 10000);
+    DICONDITION conditions[2]{{0, -10000, -10000, 10000, 10000, 0}, {0, -5000, -5000, 10000, 10000, 0}};
+    e.lpvTypeSpecificParams = conditions; e.cbTypeSpecificParams = sizeof(conditions);
+    CHECK(fex::parse_effect(8, &e, s) == S_OK);
+    expect_close(fex::value_at(s, 0, {10000, 0, 0, true}), -5000);
+    e.cbTypeSpecificParams = sizeof(DICONDITION);
+    CHECK(fex::parse_effect(8, &e, s) == S_OK);
+    expect_close(fex::value_at(s,0,{10000,0,0,true}),-10000);
+    e.cbTypeSpecificParams=sizeof(DICONDITION)-1;
+    CHECK(fex::parse_effect(8,&e,s)==E_INVALIDARG);
+    axes[1] = axes[0]; CHECK(fex::parse_effect(1, &e, s) == E_INVALIDARG);
+    axes[1] = DIDFT_ABSAXIS | DIDFT_MAKEINSTANCE(2);
+    CHECK(fex::parse_effect(1, &e, s) == DIERR_UNSUPPORTED); // No steering axis.
+    // FH5's first callback: sine, X+axis2, spherical180degrees, zero initial gain.
+    axes[0] = 0x01000002; axes[1] = 0x00000202;
+    directions[0] = 18000; directions[1] = 0;
+    DIPERIODIC wave{10000,0,0,50000};
+    e.dwFlags = DIEFF_SPHERICAL; e.dwDuration = INFINITE; e.dwGain = 0;
+    e.lpvTypeSpecificParams = &wave; e.cbTypeSpecificParams = sizeof(wave);
+    CHECK(fex::parse_effect(4, &e, s) == S_OK);
+    expect_close(fex::value_at(s,12500),0);
+    e.dwGain = 10000;
+    CHECK(fex::parse_effect(4, &e, s) == S_OK);
+    expect_close(fex::value_at(s,12500),-10000);
+    expect_close(fex::value_at(s,37500),10000);
+    DICONDITION shared{0,-10000,-10000,10000,10000,0};
+    e.lpvTypeSpecificParams=&shared; e.cbTypeSpecificParams=sizeof(shared);
+    for (LONG angle : {0L,4500L,9000L,18000L}) {
+        directions[0]=angle;
+        for (DWORD kind : {8u,9u,10u}) {
+            CHECK(fex::parse_effect(kind,&e,s)==S_OK);
+            const double expected=angle==4500?-5000:angle==9000?0:-10000;
+            expect_close(fex::value_at(s,0,{10000,10000,10000,true}),expected);
+        }
+    }
 }
 void conditions_and_custom() {
     auto s = constant(0);
@@ -170,6 +227,6 @@ void conditions_and_custom() {
 }
 }
 int main() {
-    lifetime(); pause_and_mute(); mixing_and_updates(); capacity_and_validation(); waves_and_envelopes(); parsing(); conditions_and_custom();
+    lifetime(); pause_and_mute(); mixing_and_updates(); capacity_and_validation(); waves_and_envelopes(); parsing(); vector_projection(); conditions_and_custom();
     std::puts("PASS: deterministic effect timing, mixing, validation, envelopes, pause/mute and packets");
 }

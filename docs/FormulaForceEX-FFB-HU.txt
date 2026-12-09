@@ -1,0 +1,35 @@
+Formula Force EX - jatekos FFB beallitas, 2026-12-07
+
+A helyi x64 es x86 DLL frissitve, driververzio: 0x00000206.
+Aktiv beallitas: HardwareEnabled=1, OutputLimit=127.
+A korabbi 8-as motorparancs-korlat fel van oldva. Ez a maximalis
+megengedett parancsszint, nem allando teljes ero: az effektust es annak
+erosseget tovabbra is a jatek, illetve a jatek FFB-erosseg beallitasa adja.
+A 20 Hz csak a kulon motorproba frekvenciaja volt.
+
+Hasznalat:
+1. Zard be az FFB Probe-ot, a Logitech Profiler tesztablakat es a joy.cpl-t.
+2. Inditsd ujra a jatekot, hogy az uj DLL-t es beallitast toltse be.
+3. Az eddig mukodo kormanyprofilt hasznald. Kezdj alacsony FFB-erosseggel,
+   es a jatekban emeld a kivant szintig.
+4. Ha az ero nem all le a teszt/jatek leallitasa utan, huzd ki a motortapot.
+
+A hardveres szinuszproba mukodeset a tulajdonos visszaigazolta.
+Az uj DLL mindket valtozatanak 12 effektusos DirectInput-ellenorzese
+sikeres volt, ideiglenesen letiltott motorkimenettel, es OutputLimit=127
+visszaolvasassal. A tulajdonos a Forza Horizon 5-ben az erohatas es a
+folyamatos kep mukodeset visszaigazolta. Az USB-kuldes hatterszalon fut;
+nem varakoztatja a jatek effektushivasait. A diagnosztikai naplozas
+ki van kapcsolva (TraceEnabled=0), ez a kovetkezo jatekinditaskor lep ervenybe.
+Az FFB Probe ketmotoros tesztje tovabbra sem alkalmas ennek az egyetlen
+FFB-tengelyes kormanynak a kozvetlen ellenorzesere.
+
+A regi gyenge korlat visszakapcsolasa Windows PowerShellbol:
+[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\FormulaForceEX','OutputLimit',8,[Microsoft.Win32.RegistryValueKind]::DWord)
+
+A motorkimenet letiltasa:
+[Microsoft.Win32.Registry]::SetValue('HKEY_CURRENT_USER\Software\FormulaForceEX','HardwareEnabled',0,[Microsoft.Win32.RegistryValueKind]::DWord)
+
+Beallitas valtoztatasa utan a jatekot ujra kell inditani. OutputLimit
+ervenyes tartomanya: 0..127; hianyzo/hibas erteknel a DLL 8-ra esik vissza.
+A G27 regisztraciojat es korlatjat ez a helyi EX-frissites nem modositotta.
